@@ -1,8 +1,43 @@
 const express = require('express');
 const pool = require('../db/pool');
 const { requireAuth, publicUser } = require('../auth');
+const { publicLimiter } = require('../rateLimit');
 
 const router = express.Router();
+
+// GET /api/users/:id/profile — PUBLIC poster info for the property detail
+// page. Only fields the listings already expose publicly, plus when the
+// account joined and how many live listings it has. Placed before the
+// auth guard on purpose: the poster page works logged-out too.
+router.get('/:id/profile', publicLimiter, async (req, res) => {
+  try {
+    const id = Number(req.params.id) || 0;
+    const { rows } = await pool.query(
+      `SELECT u.*,
+              (SELECT COUNT(*)::int FROM properties p
+                WHERE p.owner_id = u.id AND p.status = 'approved') AS listings_count
+       FROM users u WHERE u.id = $1`,
+      [id]
+    );
+    const row = rows[0];
+    if (!row) return res.status(404).json({ message: 'Poster not found' });
+    return res.json({
+      id: row.id,
+      name: row.name || '',
+      avatar: row.avatar || '',
+      officeName: row.office_name || '',
+      verified: Number(row.verified) === 1,
+      phone: row.phone || '',
+      whatsapp: row.whatsapp || '',
+      joinedAt: row.created_at || null,
+      listingsCount: row.listings_count || 0,
+    });
+  } catch (err) {
+    console.error('user profile:', err.message);
+    return res.status(500).json({ message: 'Could not load poster profile' });
+  }
+});
+
 router.use(requireAuth);
 
 // Best-effort removal of the account's listing photos from Cloudinary.

@@ -94,6 +94,7 @@ function shapeProperty(row) {
     status: row.status || 'approved',
     owner: row.owner_id
       ? {
+          id: row.owner_id,
           name: row.owner_name || '',
           avatar: row.owner_avatar || '',
           email: row.owner_email || '',
@@ -134,13 +135,16 @@ router.get('/', publicLimiter, async (req, res) => {
       );
       return res.json(rows.map(shapeProperty));
     }
-    const { q, sort, min, max, type, beds, baths, cur, listingType } = req.query;
+    const { q, sort, min, max, type, beds, baths, cur, listingType, owner } = req.query;
     const conds = [];
     const vals = [];
     const add = (sql, v) => {
       vals.push(v);
       conds.push(sql.replace('?', `$${vals.length}`));
     };
+
+    // Public "poster" page: all approved listings of one account.
+    if (owner) add('p.owner_id = ?', Number(owner) || 0);
 
     if (listingType) add('p.listing_type = ?', String(listingType));
 
