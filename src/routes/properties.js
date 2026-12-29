@@ -136,6 +136,10 @@ router.get('/', publicLimiter, async (req, res) => {
       return res.json(rows.map(shapeProperty));
     }
     const { q, sort, min, max, type, beds, baths, cur, listingType, owner } = req.query;
+    // Pagination: default page stays 200 (existing callers unchanged);
+    // clients that need the full catalog pass ?limit=500&offset=N.
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 200, 1), 1000);
+    const offset = Math.min(Math.max(parseInt(req.query.offset, 10) || 0, 0), 100000);
     const conds = [];
     const vals = [];
     const add = (sql, v) => {
@@ -173,8 +177,16 @@ router.get('/', publicLimiter, async (req, res) => {
       conds.push(`p.status = 'approved'`);
     }
 
+    const where = conds.length ? ` WHERE ${conds.join(' AND ')}` : '';
+    const { rows: [countRow] } = await pool.query(
+      `SELECT COUNT(*)::int AS n FROM properties p${where}`,
+      vals
+    );
+    res.set('X-Total-Count', String(countRow.n));
+    vals.push(limit, offset);
+    const n = vals.length;
     const { rows } = await pool.query(
-      `${WITH_OWNER}${conds.length ? ` WHERE ${conds.join(' AND ')}` : ''} ORDER BY ${order} LIMIT 200`,
+      `${WITH_OWNER}${where} ORDER BY ${order} LIMIT $${n - 1} OFFSET $${n}`,
       vals
     );
     return res.json(rows.map(shapeProperty));
