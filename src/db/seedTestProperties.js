@@ -1,11 +1,16 @@
-// Seeds the 120 realistic Sudan TEST properties (src/db/testProperties.json,
-// mirrored in sohouse/web/src/data/demoCatalog.js) under 12 fictional test
-// owners (test-owner-N@aqaree.test — no usable passwords, no mail is sent).
-// Idempotent: if any test owner already has listings, nothing is inserted.
+// Syncs the Sudan TEST catalog (src/db/testProperties.json — 5,050 records
+// mirroring sohouse/web's demo catalog) into the properties table.
+//
+// Owners are 60 fictional test accounts (test-owner-N@aqaree.test, no usable
+// passwords, no mail is sent) so profiles/photos look real in the app.
+// Sync key: (phone, title_ar, location_ar) — unique across the dataset.
+// Existing rows are UPDATED in place (photos/descriptions/prices follow the
+// current JSON), missing rows are INSERTED. Re-running is always safe; this
+// is how the catalog grew 120 → 5,050 without duplicates on the live DB.
 //
 // Runs from scripts/seed-test-properties.js locally, or on server boot when
 // SEED_TEST_PROPERTIES=1 is set in the environment (e.g. Render dashboard).
-// Remove with:
+// Remove all test data with:
 //   DELETE FROM properties WHERE owner_id IN
 //     (SELECT id FROM users WHERE email LIKE '%@aqaree.test');
 const pool = require('./pool');
@@ -31,6 +36,25 @@ async function ensureOwner(snapshot) {
   return id;
 }
 
+const COLS = [
+  'owner_id', 'title', 'title_ar', 'location', 'location_ar', 'description',
+  'description_ar', 'price', 'currency', 'phone', 'whatsapp', 'size',
+  'amenities', 'floor', 'furnished', 'latitude', 'longitude', 'contact_name', 'email',
+  'listing_type', 'type', 'beds', 'baths', 'images', 'status',
+  'category', 'lease_length', 'payment_frequency',
+];
+
+function valsFor(p, ownerId) {
+  return [
+    ownerId, p.title, p.titleAr, p.location, p.locationAr, p.description,
+    p.descriptionAr, p.price, p.currency, p.phone, p.whatsapp, p.size,
+    JSON.stringify(p.amenities || []), p.floor || '', p.furnished || '',
+    p.latitude, p.longitude, p.contactName, p.email || '', p.listingType,
+    p.type, p.beds, p.baths, JSON.stringify(p.images || []), 'approved',
+    p.category, p.leaseLength, p.paymentFrequency || '',
+  ];
+}
+
 async function seedTestPropertiesIfEmpty() {
   const snapshots = [...new Map(testProperties.map((p) => [p.owner.id, p.owner])).values()];
   const ownerBySnapshot = new Map();
@@ -38,38 +62,35 @@ async function seedTestPropertiesIfEmpty() {
     // eslint-disable-next-line no-await-in-loop
     ownerBySnapshot.set(s.id, await ensureOwner(s));
   }
-  const ownerIds = [...ownerBySnapshot.values()];
-  const { rows: [existing] } = await pool.query(
-    'SELECT COUNT(*)::int AS n FROM properties WHERE owner_id = ANY($1)',
-    [ownerIds]
+
+  // Existing test rows by sync key (only under test owners).
+  const { rows: existing } = await pool.query(
+    `SELECT p.id, p.phone, p.title_ar, p.location_ar FROM properties p
+     JOIN users u ON u.id = p.owner_id WHERE u.email LIKE '%@aqaree.test'`
   );
-  if (existing.n > 0) {
-    console.log(`[seed-test] test owners already have ${existing.n} properties — nothing inserted`);
-    return 0;
-  }
-  const cols = [
-    'owner_id', 'title', 'title_ar', 'location', 'location_ar', 'description',
-    'description_ar', 'price', 'currency', 'phone', 'whatsapp', 'size',
-    'amenities', 'floor', 'furnished', 'latitude', 'longitude', 'contact_name', 'email',
-    'listing_type', 'type', 'beds', 'baths', 'images', 'status',
-    'category', 'lease_length', 'payment_frequency',
-  ];
-  const ph = cols.map((_, i) => `$${i + 1}`).join(',');
+  const byKey = new Map(existing.map((r) => [`${r.phone}|${r.title_ar}|${r.location_ar}`, r.id]));
+
+  const insertPh = COLS.map((_, i) => `$${i + 1}`).join(',');
+  const updateSet = COLS.filter((c) => c !== 'owner_id').map((c, i) => `${c}=$${i + 2}`).join(', ');
   let inserted = 0;
+  let updated = 0;
   for (const p of testProperties) {
-    // eslint-disable-next-line no-await-in-loop
-    await pool.query(`INSERT INTO properties (${cols.join(', ')}) VALUES (${ph})`, [
-      ownerBySnapshot.get(p.owner.id), p.title, p.titleAr, p.location, p.locationAr, p.description,
-      p.descriptionAr, p.price, p.currency, p.phone, p.whatsapp, p.size,
-      JSON.stringify(p.amenities || []), p.floor || '', p.furnished || '',
-      p.latitude, p.longitude, p.contactName, p.email || '', p.listingType,
-      p.type, p.beds, p.baths, JSON.stringify(p.images || []), 'approved',
-      p.category, p.leaseLength, p.paymentFrequency || '',
-    ]);
-    inserted += 1;
+    const key = `${p.phone}|${p.titleAr}|${p.locationAr}`;
+    const ownerId = ownerBySnapshot.get(p.owner.id);
+    const vals = valsFor(p, ownerId);
+    const hit = byKey.get(key);
+    if (hit) {
+      // eslint-disable-next-line no-await-in-loop
+      await pool.query(`UPDATE properties SET ${updateSet} WHERE id = $1`, [hit, ...vals.slice(1)]);
+      updated += 1;
+    } else {
+      // eslint-disable-next-line no-await-in-loop
+      await pool.query(`INSERT INTO properties (${COLS.join(', ')}) VALUES (${insertPh})`, vals);
+      inserted += 1;
+    }
   }
-  console.log(`[seed-test] inserted ${inserted} properties under ${ownerIds.length} test owners`);
-  return inserted;
+  console.log(`[seed-test] synced catalog: ${inserted} inserted, ${updated} updated, ${testProperties.length} total`);
+  return { inserted, updated };
 }
 
 module.exports = { seedTestPropertiesIfEmpty };

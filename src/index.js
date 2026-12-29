@@ -165,6 +165,11 @@ if (process.env.DATABASE_URL) {
   const { seedIfEmpty } = require('./db/seed');
   seedIfEmpty().catch((err) => console.error('seed:', err.message));
 
+  // Listing lifecycle: expire stale approved listings, purge ancient expired
+  // ones (see db/lifecycle.js). Runs shortly after boot + daily.
+  const { scheduleLifecycleSweep } = require('./db/lifecycle');
+  scheduleLifecycleSweep();
+
   // Idempotent boot-time schema for the Aqaree Admin app (migrate11):
   // last-login tracking + admin push devices. Runs on every deploy; the
   // IF NOT EXISTS guards make it free after the first time.
