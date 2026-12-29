@@ -2,6 +2,7 @@
 // ships with, so the backend serves a full catalog from the first request.
 // Runs automatically on boot ONLY when those tables are empty.
 const pool = require('./pool');
+const { seedTestPropertiesIfEmpty } = require('./seedTestProperties');
 
 const DEMO_PROPERTIES = [
   {
@@ -107,6 +108,11 @@ const DEMO_FAQS = [
 ];
 
 async function seedIfEmpty() {
+  // Opt-in test catalog (120 Sudan properties): set SEED_TEST_PROPERTIES=1 in
+  // the environment (Render dashboard) and redeploy; unset afterwards.
+  if (process.env.SEED_TEST_PROPERTIES === '1') {
+    try { await seedTestPropertiesIfEmpty(); } catch (e) { console.error('[seed-test] boot seed failed:', e.message); }
+  }
   const { rows: [p] } = await pool.query('SELECT COUNT(*)::int AS n FROM properties');
   if (p.n === 0) {
     for (const d of DEMO_PROPERTIES) {
