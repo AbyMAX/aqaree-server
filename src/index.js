@@ -13,7 +13,10 @@ const PORT = process.env.PORT || 8000;
 // Behind Render's reverse proxy: trust it for correct client IPs
 // (rate limiting and logging depend on this).
 app.set('trust proxy', 1);
-app.use(cors({ origin: true }));
+// exposedHeaders: without it, browsers/WebViews hide the custom
+// X-Total-Count response header from cross-origin JS and the app's
+// pagination count falls back to the loaded page size (20).
+app.use(cors({ origin: true, exposedHeaders: ['X-Total-Count'] }));
 // Gzip JSON responses: big listing lists shrink ~4-8x — the mobile app
 // loads noticeably faster on Sudanese mobile data.
 app.use(compression());
