@@ -46,12 +46,19 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 *
 const TYPE_MAP = {
   Apartments: 'Apartment',
   Condominiums: 'Condo',
+  Condos: 'Condo',
   Houses: 'House',
   'Shop-houses': 'Shop',
   Shops: 'Shop',
   Warehouses: 'Warehouse',
   Villas: 'Villa',
   Offices: 'Office',
+  Townhouses: 'Townhouse',
+  Duplexes: 'Duplex',
+  Penthouses: 'Penthouse',
+  Studios: 'Studio',
+  Chalets: 'Chalet',
+  Farms: 'Farm',
   Land: 'Land',
 };
 
