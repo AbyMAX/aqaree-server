@@ -91,6 +91,8 @@ function shapeProperty(row) {
     listingType: row.listing_type || 'Rent',
     availability: ['available', 'rented', 'sold'].includes(row.availability) ? row.availability : 'available',
     lastConfirmedAt: row.last_confirmed_at || row.created_at || null,
+    featured: !!(row.featured_until && new Date(row.featured_until) > new Date()),
+    featuredUntil: row.featured_until || null,
     type: row.type || 'House',
     category: row.category || 'Residential',
     beds: Number(row.beds) || 0,
@@ -179,7 +181,8 @@ router.get('/', publicLimiter, async (req, res) => {
       conds.push(`(p.title ILIKE $${n} OR p.title_ar ILIKE $${n} OR p.location ILIKE $${n} OR p.location_ar ILIKE $${n} OR p.type ILIKE $${n})`);
     }
 
-    let order = 'p.id DESC';
+    // Default/recommended: featured (paid boost) first, then newest.
+    let order = '(p.featured_until > now()) DESC, p.id DESC';
     if (sort === 'Lowest Price') order = 'p.price ASC';
     else if (sort === 'Highest Price') order = 'p.price DESC';
 

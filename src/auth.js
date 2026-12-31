@@ -17,6 +17,8 @@ function publicUser(row) {
     officeName: row.office_name || '',
     licenseImage: row.license_image || '',
     verified: Number(row.verified) === 1,
+    subscriptionPlan: ['free', 'pro', 'office'].includes(row.subscription_plan) ? row.subscription_plan : 'free',
+    subscriptionUntil: row.subscription_until || null,
   };
 }
 

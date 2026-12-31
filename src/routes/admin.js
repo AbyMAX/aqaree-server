@@ -187,6 +187,11 @@ router.put('/users/:id', async (req, res) => {
       set('whatsapp', String(body.whatsapp || '').replace(/\D/g, '').replace(/^(249|0)/, ''));
     }
     if (body.email_verified !== undefined) set('email_verified', !!body.email_verified);
+    if (['free', 'pro', 'office'].includes(body.subscription_plan)) set('subscription_plan', body.subscription_plan);
+    if (body.subscription_days !== undefined) {
+      const days = Number(body.subscription_days) || 0;
+      set('subscription_until', days > 0 ? new Date(Date.now() + days * 864e5).toISOString() : null);
+    }
     if (!fields.length) {
       const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [req.params.id]);
       return res.json(adminUser(rows[0]));
@@ -455,6 +460,9 @@ router.put('/properties/:id', async (req, res) => {
       ['beds', b.beds], ['baths', b.baths],
       ['images', JSON.stringify(Array.isArray(bodyImages) ? bodyImages : [])],
       ...(b.status ? [['status', b.status]] : []),
+      ...((req.body || {}).featured_days !== undefined
+        ? [['featured_until', Number(req.body.featured_days) > 0 ? new Date(Date.now() + Number(req.body.featured_days) * 864e5).toISOString() : null]]
+        : []),
     ];
     await props.updateProperty(req.params.id, pairs);
     // Notify the owner when moderation flips the listing's fate.

@@ -41,7 +41,7 @@ const COLS = [
   'description_ar', 'price', 'currency', 'phone', 'whatsapp', 'size',
   'amenities', 'floor', 'furnished', 'latitude', 'longitude', 'contact_name', 'email',
   'listing_type', 'type', 'beds', 'baths', 'images', 'status',
-  'category', 'lease_length', 'payment_frequency', 'availability',
+  'category', 'lease_length', 'payment_frequency', 'availability', 'featured_until',
 ];
 
 function valsFor(p, ownerId) {
@@ -51,7 +51,7 @@ function valsFor(p, ownerId) {
     JSON.stringify(p.amenities || []), p.floor || '', p.furnished || '',
     p.latitude, p.longitude, p.contactName, p.email || '', p.listingType,
     p.type, p.beds, p.baths, JSON.stringify(p.images || []), 'approved',
-    p.category, p.leaseLength, p.paymentFrequency || '', p.availability || 'available',
+    p.category, p.leaseLength, p.paymentFrequency || '', p.availability || 'available', p.featuredUntil || null,
   ];
 }
 

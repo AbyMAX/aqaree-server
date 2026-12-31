@@ -37,6 +37,7 @@ app.use('/api/devices', require('./routes/devices'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/ai', require('./routes/ai'));
+app.use('/api/ads', require('./routes/ads'));
 app.use('/api', require('./routes/content'));
 
 // Admin control panel (single page; the API enforces admin rights).
@@ -208,6 +209,41 @@ if (process.env.DATABASE_URL) {
       // Owner-confirmation clock for status reminders (lifecycle sweep).
       await pool.query('ALTER TABLE properties ADD COLUMN IF NOT EXISTS last_confirmed_at TIMESTAMPTZ');
       await pool.query('UPDATE properties SET last_confirmed_at = created_at WHERE last_confirmed_at IS NULL');
+      // Monetization rails (activate manually for now; payments later):
+      // featured listings on top of search, subscription tiers, ad slots.
+      await pool.query('ALTER TABLE properties ADD COLUMN IF NOT EXISTS featured_until TIMESTAMPTZ');
+      await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_plan TEXT NOT NULL DEFAULT 'free'");
+      await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_until TIMESTAMPTZ');
+      await pool.query(`CREATE TABLE IF NOT EXISTS ads (
+        id         SERIAL PRIMARY KEY,
+        title_ar   TEXT NOT NULL DEFAULT '',
+        title_en   TEXT NOT NULL DEFAULT '',
+        body_ar    TEXT NOT NULL DEFAULT '',
+        body_en    TEXT NOT NULL DEFAULT '',
+        image_url  TEXT NOT NULL DEFAULT '',
+        link_url   TEXT NOT NULL DEFAULT '',
+        active     BOOLEAN NOT NULL DEFAULT TRUE,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        starts_at  TIMESTAMPTZ,
+        ends_at    TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )`);
+      const { rows: [adCount] } = await pool.query('SELECT COUNT(*)::int AS n FROM ads');
+      if (adCount.n === 0) {
+        const houseAds = [
+          ['طاقة شمسية لمنزلك', 'Solar power for your home', 'أنظمة طاقة شمسية كاملة بالتركيب والضمان', 'Complete solar systems with installation and warranty', 'https://images.unsplash.com/photo-1509391366360-2e959784a276?auto=format&fit=crop&w=900&q=70', '', 1],
+          ['أثاث منزلي بالتقسيط', 'Furniture in installments', 'غرف نوم ومعيشة بأجود الأخشاب وأفضل الأسعار', 'Bedroom and living sets in top wood at the best prices', 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=900&q=70', '', 2],
+          ['تمويل عقاري سريع', 'Fast housing finance', 'موافقة مبدئية خلال أيام وبأقساط مريحة', 'Pre-approval within days with comfortable installments', 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=900&q=70', '', 3],
+        ];
+        for (const a of houseAds) {
+          // eslint-disable-next-line no-await-in-loop
+          await pool.query(
+            'INSERT INTO ads (title_ar, title_en, body_ar, body_en, image_url, link_url, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+            a
+          );
+        }
+        console.log('[ads] seeded 3 house ads');
+      }
       // Verified real-estate offices: office name, uploaded license document
       // (image URL), and an admin-controlled verified flag.
       await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS office_name TEXT NOT NULL DEFAULT ''");
