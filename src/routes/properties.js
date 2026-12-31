@@ -82,6 +82,7 @@ function shapeProperty(row) {
     contactName: row.contact_name || '',
     email: row.email || '',
     listingType: row.listing_type || 'Rent',
+    availability: ['available', 'rented', 'sold'].includes(row.availability) ? row.availability : 'available',
     type: row.type || 'House',
     category: row.category || 'Residential',
     beds: Number(row.beds) || 0,
@@ -151,6 +152,9 @@ router.get('/', publicLimiter, async (req, res) => {
     if (owner) add('p.owner_id = ?', Number(owner) || 0);
 
     if (listingType) add('p.listing_type = ?', String(listingType));
+
+    const availability = req.query.availability;
+    if (['available', 'rented', 'sold'].includes(availability)) add('p.availability = ?', availability);
 
     if (type) add('p.type = ?', TYPE_MAP[type] || type);
     if (beds && beds !== '5+') add('p.beds = ?', Number(beds));
@@ -282,6 +286,7 @@ function pickBody(body = {}) {
     leaseLength: num(body.leaseLength ?? body.lease_length),
     paymentFrequency: body.paymentFrequency || body.payment_frequency || '',
     status: ['pending', 'approved', 'rejected'].includes(body.status) ? body.status : undefined,
+    availability: ['available', 'rented', 'sold'].includes(body.availability) ? body.availability : undefined,
   };
 }
 
@@ -374,14 +379,14 @@ router.post('/', requireAuth, upload.array('photos', 12), async (req, res) => {
       'description_ar', 'price', 'currency', 'phone', 'whatsapp', 'size',
       'amenities', 'floor', 'furnished', 'latitude', 'longitude', 'contact_name', 'email',
       'listing_type', 'type', 'beds', 'baths', 'images', 'status',
-      'category', 'lease_length', 'payment_frequency',
+      'category', 'lease_length', 'payment_frequency', 'availability',
     ];
     const vals = [
       req.user.id, b.title, b.titleAr, b.location, b.locationAr, b.description,
       b.descriptionAr, b.price, b.currency, b.phone, b.whatsapp, b.size,
       JSON.stringify(b.amenities), b.floor, b.furnished, b.latitude, b.longitude, b.contactName, b.email, b.listingType,
       b.type, b.beds, b.baths, JSON.stringify(images), 'pending',
-      b.category, b.leaseLength, b.paymentFrequency,
+      b.category, b.leaseLength, b.paymentFrequency, b.availability || 'available',
     ];
     const id = await insertProperty(cols, vals);
     // Tell the owner their listing is under review (never fails the post).
@@ -443,12 +448,35 @@ router.put('/:id', requireAuth, upload.array('photos', 12), async (req, res) => 
       ['beds', b.beds], ['baths', b.baths],
       ['category', b.category], ['lease_length', b.leaseLength], ['payment_frequency', b.paymentFrequency],
       ['images', JSON.stringify(keepImages)],
+      ...(b.availability ? [['availability', b.availability]] : []),
     ]);
     const { rows: full } = await pool.query(`${WITH_OWNER} WHERE p.id = $1`, [req.params.id]);
     return res.json(shapeProperty(full[0]));
   } catch (err) {
     console.error('property update:', err.message);
     return res.status(500).json({ message: 'Could not update listing' });
+  }
+});
+
+// PATCH /api/properties/:id/availability — owner marks the current state
+// (available / rented / sold) without resending the whole listing.
+router.patch('/:id/availability', requireAuth, async (req, res) => {
+  try {
+    const availability = req.body && req.body.availability;
+    if (!['available', 'rented', 'sold'].includes(availability)) {
+      return res.status(400).json({ message: 'Invalid availability' });
+    }
+    const { rows: existing } = await pool.query('SELECT owner_id FROM properties WHERE id = $1', [req.params.id]);
+    if (!existing[0]) return res.status(404).json({ message: 'Property not found' });
+    if (Number(existing[0].owner_id) !== Number(req.user.id)) {
+      return res.status(403).json({ message: 'You can only update your own listings' });
+    }
+    await updateProperty(req.params.id, [['availability', availability]]);
+    const { rows: full } = await pool.query(`${WITH_OWNER} WHERE p.id = $1`, [req.params.id]);
+    return res.json(shapeProperty(full[0]));
+  } catch (err) {
+    console.error('property availability:', err.message);
+    return res.status(500).json({ message: 'Could not update listing status' });
   }
 });
 

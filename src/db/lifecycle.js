@@ -23,14 +23,18 @@ async function runLifecycleSweep() {
       `CREATE INDEX IF NOT EXISTS idx_properties_status_created
          ON properties (status, created_at DESC)`
     );
+    // Only AVAILABLE listings go stale — rented/sold are concluded deals,
+    // they stay visible (badged) until the purge horizon below.
     const expiredRent = await pool.query(
       `UPDATE properties SET status = 'expired'
         WHERE status = 'approved' AND listing_type = 'Rent'
+          AND COALESCE(availability, 'available') = 'available'
           AND created_at < now() - interval '120 days'`
     );
     const expiredSell = await pool.query(
       `UPDATE properties SET status = 'expired'
         WHERE status = 'approved' AND listing_type <> 'Rent'
+          AND COALESCE(availability, 'available') = 'available'
           AND created_at < now() - interval '365 days'`
     );
     const purged = await pool.query(
