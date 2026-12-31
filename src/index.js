@@ -228,6 +228,14 @@ if (process.env.DATABASE_URL) {
         ends_at    TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )`);
+      // Dormant by default: house placeholder ads stay inactive until the
+      // data-collection period ends and ADS_ENABLED=1 is set (see HANDOFF
+      // monetization timeline). Admin ads WITH links are never touched.
+      if (process.env.ADS_ENABLED === '1') {
+        await pool.query("UPDATE ads SET active = TRUE WHERE link_url = ''");
+      } else {
+        await pool.query("UPDATE ads SET active = FALSE WHERE link_url = ''");
+      }
       const { rows: [adCount] } = await pool.query('SELECT COUNT(*)::int AS n FROM ads');
       if (adCount.n === 0) {
         const houseAds = [
@@ -238,8 +246,8 @@ if (process.env.DATABASE_URL) {
         for (const a of houseAds) {
           // eslint-disable-next-line no-await-in-loop
           await pool.query(
-            'INSERT INTO ads (title_ar, title_en, body_ar, body_en, image_url, link_url, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-            a
+            'INSERT INTO ads (title_ar, title_en, body_ar, body_en, image_url, link_url, sort_order, active) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+            [...a, process.env.ADS_ENABLED === '1']
           );
         }
         console.log('[ads] seeded 3 house ads');
