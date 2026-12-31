@@ -205,6 +205,9 @@ if (process.env.DATABASE_URL) {
       await pool.query('ALTER TABLE properties ADD COLUMN IF NOT EXISTS views_count INTEGER NOT NULL DEFAULT 0');
       // Current availability (available/rented/sold) — migrate12.
       await pool.query("ALTER TABLE properties ADD COLUMN IF NOT EXISTS availability TEXT NOT NULL DEFAULT 'available'");
+      // Owner-confirmation clock for status reminders (lifecycle sweep).
+      await pool.query('ALTER TABLE properties ADD COLUMN IF NOT EXISTS last_confirmed_at TIMESTAMPTZ');
+      await pool.query('UPDATE properties SET last_confirmed_at = created_at WHERE last_confirmed_at IS NULL');
       // Verified real-estate offices: office name, uploaded license document
       // (image URL), and an admin-controlled verified flag.
       await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS office_name TEXT NOT NULL DEFAULT ''");

@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const pool = require('../db/pool');
 const { requireAuth } = require('../auth');
 const { publicLimiter } = require('../rateLimit');
-const { pushToAdmins } = require('../push');
+const { pushToAdmins, pushToUser } = require('../push');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-only-secret';
 
@@ -90,6 +90,7 @@ function shapeProperty(row) {
     email: row.email || '',
     listingType: row.listing_type || 'Rent',
     availability: ['available', 'rented', 'sold'].includes(row.availability) ? row.availability : 'available',
+    lastConfirmedAt: row.last_confirmed_at || row.created_at || null,
     type: row.type || 'House',
     category: row.category || 'Residential',
     beds: Number(row.beds) || 0,
@@ -473,17 +474,90 @@ router.patch('/:id/availability', requireAuth, async (req, res) => {
     if (!['available', 'rented', 'sold'].includes(availability)) {
       return res.status(400).json({ message: 'Invalid availability' });
     }
-    const { rows: existing } = await pool.query('SELECT owner_id FROM properties WHERE id = $1', [req.params.id]);
+    const { rows: existing } = await pool.query(
+      'SELECT owner_id, title, title_ar, availability, status FROM properties WHERE id = $1',
+      [req.params.id]
+    );
     if (!existing[0]) return res.status(404).json({ message: 'Property not found' });
     if (Number(existing[0].owner_id) !== Number(req.user.id)) {
       return res.status(403).json({ message: 'You can only update your own listings' });
     }
-    await updateProperty(req.params.id, [['availability', availability]]);
+    const prev = ['available', 'rented', 'sold'].includes(existing[0].availability) ? existing[0].availability : 'available';
+    const pairs = [
+      ['availability', availability],
+      ['last_confirmed_at', new Date().toISOString()],
+    ];
+    // Confirming/reviving an expired listing puts it back on the market.
+    if (existing[0].status === 'expired') pairs.push(['status', 'approved']);
+    await updateProperty(req.params.id, pairs);
+    // Status actually changed -> alert everyone who favorited it (not owner).
+    if (prev !== availability) {
+      try {
+        const { rows: fans } = await pool.query(
+          'SELECT DISTINCT user_id FROM favorites WHERE property_id = $1 AND user_id <> $2 LIMIT 200',
+          [req.params.id, existing[0].owner_id]
+        );
+        const bodyAr = availability === 'rented' ? 'تم تأجير هذا العقار' : availability === 'sold' ? 'تم بيع هذا العقار' : 'أصبح هذا العقار متاحاً مجدداً';
+        for (const fan of fans) {
+          // eslint-disable-next-line no-await-in-loop
+          await pool.query(
+            `INSERT INTO notifications (user_id, type, property_id, property_title, property_title_ar, body)
+             VALUES ($1, 'status_change', $2, $3, $4, $5)`,
+            [fan.user_id, req.params.id, existing[0].title, existing[0].title_ar, availability]
+          );
+          // eslint-disable-next-line no-await-in-loop
+          await pushToUser(fan.user_id, {
+            title: 'Aqaree',
+            body: bodyAr,
+            data: { type: 'status_change', propertyId: String(req.params.id) },
+          });
+        }
+      } catch (e) { console.error('availability fan-out:', e.message); }
+    }
     const { rows: full } = await pool.query(`${WITH_OWNER} WHERE p.id = $1`, [req.params.id]);
     return res.json(shapeProperty(full[0]));
   } catch (err) {
     console.error('property availability:', err.message);
     return res.status(500).json({ message: 'Could not update listing status' });
+  }
+});
+
+// POST /api/properties/:id/report — a viewer says "this is no longer
+// available". Notifies the owner (once per reporter per week); repeated
+// reports don't auto-hide the listing (owner/admin decides).
+router.post('/:id/report', requireAuth, async (req, res) => {
+  try {
+    const { rows: existing } = await pool.query(
+      'SELECT owner_id, title, title_ar FROM properties WHERE id = $1',
+      [req.params.id]
+    );
+    if (!existing[0]) return res.status(404).json({ message: 'Property not found' });
+    const ownerId = existing[0].owner_id;
+    if (!ownerId || Number(ownerId) === Number(req.user.id)) {
+      return res.status(403).json({ message: 'You cannot report your own listing' });
+    }
+    const { rows: dup } = await pool.query(
+      `SELECT id FROM notifications
+        WHERE user_id = $1 AND actor_id = $2 AND property_id = $3 AND type = 'status_report'
+          AND created_at > now() - interval '7 days' LIMIT 1`,
+      [ownerId, req.user.id, req.params.id]
+    );
+    if (dup.length) return res.json({ ok: true, duplicate: true });
+    const { rows: me } = await pool.query('SELECT name FROM users WHERE id = $1', [req.user.id]);
+    await pool.query(
+      `INSERT INTO notifications (user_id, actor_id, actor_name, type, property_id, property_title, property_title_ar)
+       VALUES ($1, $2, $3, 'status_report', $4, $5, $6)`,
+      [ownerId, req.user.id, me[0]?.name || '', req.params.id, existing[0].title, existing[0].title_ar]
+    );
+    pushToUser(ownerId, {
+      title: 'Aqaree',
+      body: 'أبلغ أحد المشاهدين أن عقارك لم يعد متاحاً',
+      data: { type: 'status_report', propertyId: String(req.params.id) },
+    }).catch(() => {});
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('property report:', err.message);
+    return res.status(500).json({ message: 'Could not send report' });
   }
 });
 
