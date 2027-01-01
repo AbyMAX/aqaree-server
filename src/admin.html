@@ -41,6 +41,26 @@
   .pill.ok { background: #0f5132; color: #7dffa8; }
   @media (max-width: 700px) { table, thead { display: block; } tr { display: block; border-bottom: 2px solid #33333B; padding: 6px 0; } td, th { display: flex; justify-content: space-between; border: 0; padding: 5px 8px; } td::before { content: attr(data-l); color: #9A9AA5; }
   }
+  /* Desktop dashboard layout (laptop-first): sidebar + content. */
+  .wrap { max-width: 1280px; }
+  .layout { display: block; }
+  .side { display: contents; }
+  .main { min-width: 0; }
+  @media (min-width: 900px) {
+    .layout { display: flex; gap: 20px; align-items: flex-start; }
+    .side { display: block; width: 200px; flex-shrink: 0; position: sticky; top: 24px; }
+    .side .tabs { flex-direction: column; margin-top: 16px; }
+    .side .tab { text-align: left; }
+    .main { flex: 1; }
+  }
+  .grid2 { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 16px; }
+  @media (min-width: 900px) { .grid2 { grid-template-columns: 1fr 1fr; } }
+  .bar-row { display: flex; align-items: center; gap: 10px; font-size: 12px; margin-top: 6px; }
+  .bar-row .k { width: 130px; color: #9A9AA5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar-track { flex: 1; height: 10px; background: #131316; border-radius: 6px; overflow: hidden; }
+  .bar-fill { height: 100%; background: #1D4ED8; border-radius: 6px; }
+  .bar-fill.amber { background: #F59E0B; } .bar-fill.green { background: #10B981; } .bar-fill.red { background: #EF4444; }
+  .chk { width: auto !important; }
 </style>
 </head>
 <body>
@@ -60,24 +80,47 @@
   </div>
 
   <div id="panel" style="display:none">
-    <div class="tabs">
-      <button class="tab on" data-tab="stats">Overview</button>
-      <button class="tab" data-tab="users">Users</button>
-      <button class="tab" data-tab="props">Listings</button>
-    </div>
-
+    <div class="layout">
+      <div class="side">
+        <div class="tabs">
+          <button class="tab on" data-tab="stats">Overview</button>
+          <button class="tab" data-tab="users">Users</button>
+          <button class="tab" data-tab="props">Listings</button>
+          <button class="tab" data-tab="ads">Ads</button>
+          <button class="tab" data-tab="payments">Payments</button>
+          <button class="tab" data-tab="reports">Reports</button>
+          <button class="tab" data-tab="broadcast">Broadcast</button>
+          <button class="tab" data-tab="system">System</button>
+        </div>
+      </div>
+      <div class="main">
     <div id="tab-stats">
       <div class="stats" style="margin-top:16px">
         <div class="stat"><b id="stUsers">–</b><span class="muted">users</span></div>
         <div class="stat"><b id="stProps">–</b><span class="muted">listings</span></div>
         <div class="stat"><b id="stFavs">–</b><span class="muted">favorites</span></div>
+        <div class="stat"><b id="stViews">–</b><span class="muted">total views</span></div>
+      </div>
+      <div class="stats" style="margin-top:12px">
+        <div class="stat"><b id="stPending">–</b><span class="muted">pending listings</span></div>
+        <div class="stat"><b id="stOffices">–</b><span class="muted">pending offices</span></div>
+        <div class="stat"><b id="stFeatured">–</b><span class="muted">featured now</span></div>
+        <div class="stat"><b id="stAds">–</b><span class="muted">active ads</span></div>
+      </div>
+      <div class="grid2">
+        <div class="card"><h1 style="font-size:15px">Listings by type</h1><div id="chartTypes" class="muted">Loading…</div></div>
+        <div class="card"><h1 style="font-size:15px">Last 14 days — listings / signups</h1><div id="chartTrend" class="muted">Loading…</div></div>
+        <div class="card"><h1 style="font-size:15px">By status</h1><div id="chartStatus" class="muted">Loading…</div></div>
+        <div class="card"><h1 style="font-size:15px">By availability &amp; plan</h1><div id="chartAvail" class="muted">Loading…</div><div id="chartPlans" class="muted"></div></div>
+        <div class="card"><h1 style="font-size:15px">Top viewed listings</h1><div id="topViewed" class="muted">Loading…</div></div>
+        <div class="card"><h1 style="font-size:15px">Notifications by type</h1><div id="chartNotif" class="muted">Loading…</div></div>
       </div>
     </div>
 
     <div id="tab-users" style="display:none">
       <div class="card">
         <div class="row"><input id="uq" placeholder="Search email or name…"><button class="btn" id="uSearch">Search</button></div>
-        <div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>User</th><th>Contact</th><th>Role</th><th>Verified</th><th></th></tr></thead><tbody id="uBody"></tbody></table></div>
+        <div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>User</th><th>Contact</th><th>Role</th><th>Plan</th><th>Verified</th><th></th></tr></thead><tbody id="uBody"></tbody></table></div>
       </div>
     </div>
 
@@ -85,6 +128,53 @@
       <div class="card">
         <div class="row"><input id="pq" placeholder="Search title or location…"><button class="btn" id="pSearch">Search</button></div>
         <div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>Listing</th><th>Price</th><th>Owner</th><th></th></tr></thead><tbody id="pBody"></tbody></table></div>
+      </div>
+    </div>
+
+    <div id="tab-ads" style="display:none">
+      <div class="card">
+        <div class="row" style="justify-content:space-between"><b>Sponsored ads</b><button class="btn" id="adNew">New ad</button></div>
+        <div class="muted" style="margin-bottom:8px">House ads stay inactive until <span dir="ltr">ADS_ENABLED=1</span>; ads with a link are never auto-touched.</div>
+        <div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>Ad</th><th>Active</th><th>Sort</th><th></th></tr></thead><tbody id="adBody"></tbody></table></div>
+      </div>
+    </div>
+
+    <div id="tab-payments" style="display:none">
+      <div class="card">
+        <div class="row"><b style="flex:none">Payment orders</b>
+          <select id="payFilter" style="width:auto"><option value="">all states</option><option value="pending">pending</option><option value="submitted">submitted</option><option value="confirmed">confirmed</option><option value="rejected">rejected</option></select>
+          <button class="btn" id="payRefresh">Refresh</button></div>
+        <div style="overflow-x:auto"><table><thead><tr><th>ID</th><th>User</th><th>Order</th><th>Amount</th><th>Method</th><th>Proof</th><th>Status</th><th></th></tr></thead><tbody id="payBody"></tbody></table></div>
+      </div>
+    </div>
+
+    <div id="tab-reports" style="display:none">
+      <div class="card">
+        <b>Viewer reports — “no longer available”</b>
+        <div class="muted" style="margin:6px 0 10px">Mark rented/sold when a report is right, or dismiss it.</div>
+        <div style="overflow-x:auto"><table><thead><tr><th>When</th><th>Listing</th><th>Reporter</th><th>Now</th><th></th></tr></thead><tbody id="repBody"></tbody></table></div>
+      </div>
+    </div>
+
+    <div id="tab-broadcast" style="display:none">
+      <div class="card">
+        <b>Broadcast message</b>
+        <label>Title</label><input id="bcTitle" maxlength="80">
+        <label>Message</label><textarea id="bcBody" rows="4" maxlength="500"></textarea>
+        <label>Audience</label><select id="bcAudience"><option value="all">All users</option><option value="verified">Verified offices only</option></select>
+        <div style="margin-top:14px"><button class="btn" id="bcSend">Send</button></div>
+        <div class="muted" id="bcResult" style="margin-top:10px"></div>
+      </div>
+    </div>
+
+    <div id="tab-system" style="display:none">
+      <div class="card">
+        <b>Push (FCM) &amp; devices</b>
+        <div id="sysInfo" class="muted" style="margin-top:10px">Loading…</div>
+        <div style="margin-top:14px"><button class="btn-ghost" id="pushTest">Send test push (admins only)</button></div>
+        <div class="muted" id="sysResult" style="margin-top:10px"></div>
+      </div>
+    </div>
       </div>
     </div>
   </div>
@@ -146,12 +236,15 @@ async function doLogin() {
   }
 }
 
+const TAB_LOADERS = { stats: loadAnalytics, users: loadUsers, props: loadProps, ads: loadAds, payments: loadPayments, reports: loadReports, broadcast: () => {}, system: loadSystem };
+
 function showPanel(user) {
   $('loginCard').style.display = 'none';
   $('panel').style.display = '';
   $('logoutBtn').style.display = '';
   $('who').textContent = user ? user.email : '';
   loadStats();
+  loadAnalytics();
   loadUsers();
   loadProps();
 }
@@ -165,7 +258,9 @@ document.querySelectorAll('.tab').forEach((b) => {
   b.onclick = () => {
     document.querySelectorAll('.tab').forEach((x) => x.classList.remove('on'));
     b.classList.add('on');
-    ['stats', 'users', 'props'].forEach((k) => ($('tab-' + k).style.display = b.dataset.tab === k ? '' : 'none'));
+    Object.keys(TAB_LOADERS).forEach((k) => ($('tab-' + k).style.display = b.dataset.tab === k ? '' : 'none'));
+    const loader = TAB_LOADERS[b.dataset.tab];
+    if (loader) loader();
   };
 });
 
@@ -175,7 +270,43 @@ async function loadStats() {
     $('stUsers').textContent = s.users;
     $('stProps').textContent = s.properties;
     $('stFavs').textContent = s.favorites;
+    $('stPending').textContent = s.pending ?? '–';
+    $('stOffices').textContent = s.pending_offices ?? '–';
   } catch (e) { /* ignore */ }
+}
+
+function bars(el, entries, cls) {
+  const max = Math.max(1, ...entries.map((e) => e.n));
+  el.innerHTML = entries.length ? entries.map((e) =>
+    `<div class="bar-row"><span class="k" title="${esc(e.k)}">${esc(e.k)}</span><span class="bar-track"><span class="bar-fill ${cls || ''}" style="display:block;width:${Math.round((e.n / max) * 100)}%"></span></span><b>${e.n}</b></div>`
+  ).join('') : '<span class="muted">No data</span>';
+}
+
+async function loadAnalytics() {
+  try {
+    const a = await api('/api/admin/analytics');
+    $('stViews').textContent = (a.totals?.views ?? 0).toLocaleString();
+    $('stFeatured').textContent = a.totals?.featured ?? 0;
+    $('stAds').textContent = a.ads ? `${a.ads.active}/${a.ads.total}` : '–';
+    bars($('chartTypes'), (a.byType || []).map((r) => ({ k: r.k, n: r.n })));
+    bars($('chartStatus'), Object.entries(a.byStatus || {}).map(([k, n]) => ({ k, n })), 'green');
+    bars($('chartAvail'), [
+      ...Object.entries(a.byAvailability || {}).map(([k, n]) => ({ k: 'availability: ' + k, n })),
+      ...Object.entries(a.byListingType || {}).map(([k, n]) => ({ k: 'purpose: ' + k, n })),
+    ], 'amber');
+    bars($('chartPlans'), Object.entries(a.plans || {}).map(([k, n]) => ({ k: 'plan: ' + k, n })));
+    bars($('chartNotif'), Object.entries(a.notifByType || {}).map(([k, n]) => ({ k, n })), 'red');
+    const maxTrend = Math.max(1, ...(a.trendListings || []).map((r) => r.n), ...(a.trendUsers || []).map((r) => r.n));
+    const byDay = {};
+    (a.trendListings || []).forEach((r) => { byDay[r.d] = byDay[r.d] || {}; byDay[r.d].l = r.n; });
+    (a.trendUsers || []).forEach((r) => { byDay[r.d] = byDay[r.d] || {}; byDay[r.d].u = r.n; });
+    $('chartTrend').innerHTML = Object.keys(byDay).sort().map((d) =>
+      `<div class="bar-row"><span class="k">${d.slice(5)}</span><span class="bar-track"><span class="bar-fill" style="display:block;width:${Math.round(((byDay[d].l || 0) / maxTrend) * 100)}%"></span></span><b>L ${byDay[d].l || 0}</b><span class="bar-track"><span class="bar-fill green" style="display:block;width:${Math.round(((byDay[d].u || 0) / maxTrend) * 100)}%"></span></span><b>U ${byDay[d].u || 0}</b></div>`
+    ).join('') || 'No data in the last 14 days';
+    $('topViewed').innerHTML = (a.topViewed || []).length
+      ? '<table>' + a.topViewed.map((p) => `<tr><td data-l="ID">${p.id}</td><td data-l="Listing"><b>${esc(p.title_ar || p.title)}</b><br><span class="muted">${esc(p.type)}</span></td><td data-l="Views"><b>${p.views_count ?? 0}</b></td></tr>`).join('') + '</table>'
+      : 'No data';
+  } catch (e) { /* stats cards above still show */ }
 }
 
 async function loadUsers() {
@@ -190,6 +321,7 @@ async function loadUsers() {
     <td data-l="User"><b>${esc(u.name) || '—'}</b><br><span class="muted">${esc(u.email)}</span></td>
     <td data-l="Contact"><span dir="ltr">${esc(u.phone) || '—'}</span><br><span class="muted" dir="ltr">${esc(u.whatsapp) || ''}</span></td>
     <td data-l="Role">${esc(u.role)}</td>
+    <td data-l="Plan">${esc(u.subscription_plan || 'free')}${u.subscription_until ? `<br><span class="muted">${esc(String(u.subscription_until).slice(0, 10))}</span>` : ''}</td>
     <td data-l="Verified">${u.email_verified ? '<span class="pill ok">yes</span>' : '<span class="pill">no</span>'}</td>
     <td data-l=""><button class="btn-ghost" data-edit-user='${u.id}'>Edit</button>
     <button class="btn-danger" data-del-user='${u.id}' data-email='${esc(u.email)}'>Delete</button></td>
@@ -228,6 +360,11 @@ function openUserModal(u) {
     ${field('Avatar URL', 'f_avatar', u.avatar)}
     <label>Role</label><select id="f_role">${['Landlord', 'Buyer', 'Seller', 'Agent'].map((r) => `<option ${u.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
     <label style="display:flex;gap:8px;align-items:center"><input id="f_ver" type="checkbox" style="width:auto" ${u.email_verified ? 'checked' : ''}> Email verified</label>
+    <div style="display:flex;gap:10px">
+      <div style="flex:1"><label>Subscription plan</label><select id="f_plan">${['free', 'pro', 'office'].map((r) => `<option ${u.subscription_plan === r ? 'selected' : ''}>${r}</option>`).join('')}</select></div>
+      <div style="flex:1">${field('Plan days (0 = clear date)', 'f_plandays', '', 'number')}</div>
+    </div>
+    <p class="muted">Current until: ${esc(u.subscription_until || '—')}</p>
     <div class="err" id="mErr"></div>
     <div style="display:flex;gap:10px;margin-top:16px">
       <button class="btn" id="mSave" style="flex:2">Save</button>
@@ -248,6 +385,8 @@ function openUserModal(u) {
           avatar: $('f_avatar').value,
           role: $('f_role').value,
           email_verified: $('f_ver').checked,
+          subscription_plan: $('f_plan').value,
+          ...($('f_plandays').value !== '' ? { subscription_days: Number($('f_plandays').value) } : {}),
         }),
       });
       closeModal();
@@ -265,7 +404,7 @@ async function loadProps() {
   if (!list) return;
   $('pBody').innerHTML = list.map((p) => `<tr>
     <td data-l="ID">${p.id}</td>
-    <td data-l="Listing"><b>${esc(p.title) || '—'}</b><br><span class="muted">${esc(p.location)} · ${p.beds}bd · ${esc(p.type)}</span><br>${p.status === 'approved' ? '<span class="pill ok">approved</span>' : p.status === 'rejected' ? '<span class="pill">rejected</span>' : '<span class="pill">pending</span>'}</td>
+    <td data-l="Listing"><b>${esc(p.title) || '—'}</b><br><span class="muted">${esc(p.location)} · ${p.beds}bd · ${esc(p.type)}</span><br>${p.status === 'approved' ? '<span class="pill ok">approved</span>' : p.status === 'rejected' ? '<span class="pill">rejected</span>' : '<span class="pill">pending</span>'} <span class="pill">${esc(p.availability || 'available')}</span>${p.featured ? ' <span class="pill ok">★ featured</span>' : ''} <span class="muted">${p.views || 0} views</span></td>
     <td data-l="Price"><span dir="ltr">${Number(p.price).toLocaleString()} ${esc(p.currency)}</span></td>
     <td data-l="Owner"><span class="muted">${esc(p.owner_email) || '—'}</span></td>
     <td data-l="">${p.status !== 'approved' ? `<button class="btn-ghost" data-approve-prop='${p.id}'>Approve</button> ` : ''}${p.status !== 'rejected' ? `<button class="btn-ghost" data-reject-prop='${p.id}'>Reject</button> ` : ''}<button class="btn-ghost" data-edit-prop='${p.id}'>Edit</button>
@@ -325,6 +464,11 @@ function openPropModal(p) {
       <div style="flex:1"><label>Listing</label><select id="f_listing">${['Rent', 'Sell', 'Rent/Sale'].map((c) => `<option ${(p.listingType || p.listing_type) === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
       <div style="flex:1"><label>Furnished</label><select id="f_furn"><option value="">—</option>${['furnished', 'unfurnished'].map((c) => `<option ${p.furnished === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
     </div>
+    <div style="display:flex;gap:10px">
+      <div style="flex:1"><label>Availability</label><select id="f_avail">${['available', 'rented', 'sold'].map((c) => `<option ${(p.availability || 'available') === c ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
+      <div style="flex:1"><label>Featured</label><select id="f_feat"><option value="">unchanged</option><option value="0">off</option><option value="7">7 days</option><option value="30">30 days</option><option value="90">90 days</option></select></div>
+    </div>
+    <p class="muted">Featured until: ${esc(p.featuredUntil || p.featured_until || '—')}</p>
     ${field('Size', 'f_size', p.size)}
     ${field('Contact phone', 'f_phone', p.phone, 'tel')}
     ${field('Contact WhatsApp', 'f_wa', p.whatsapp, 'tel')}
@@ -359,6 +503,8 @@ function openPropModal(p) {
           phone: $('f_phone').value,
           whatsapp: $('f_wa').value,
           images: $('f_imgs').value.split('\n').map((s) => s.trim()).filter(Boolean),
+          availability: $('f_avail').value,
+          ...($('f_feat').value !== '' ? { featured_days: Number($('f_feat').value) } : {}),
         }),
       });
       closeModal();
@@ -369,12 +515,177 @@ function openPropModal(p) {
 
 function closeModal() { $('modalRoot').innerHTML = ''; }
 
+// --- Ads ---
+async function loadAds() {
+  const list = await api('/api/admin/ads').catch((e) => {
+    $('adBody').innerHTML = `<tr><td>${esc(e.message)}</td></tr>`;
+    return null;
+  });
+  if (!list) return;
+  $('adBody').innerHTML = list.map((a) => `<tr>
+    <td data-l="ID">${a.id}</td>
+    <td data-l="Ad"><b>${esc(a.title_ar || a.title_en)}</b><br><span class="muted">${esc(a.title_en || '')}</span><br><span class="muted" dir="ltr">${esc(a.link_url || a.image_url || '')}</span></td>
+    <td data-l="Active">${a.active ? '<span class="pill ok">on</span>' : '<span class="pill">off</span>'}</td>
+    <td data-l="Sort">${a.sort_order}</td>
+    <td data-l=""><button class="btn-ghost" data-ad-toggle='${a.id}' data-on='${a.active ? 1 : 0}'>${a.active ? 'Turn off' : 'Turn on'}</button>
+    <button class="btn-ghost" data-ad-edit='${a.id}'>Edit</button>
+    <button class="btn-danger" data-ad-del='${a.id}'>Delete</button></td>
+  </tr>`).join('') || '<tr><td>No ads yet</td></tr>';
+  document.querySelectorAll('[data-ad-toggle]').forEach((b) => {
+    b.onclick = async () => {
+      try { await api('/api/admin/ads/' + b.dataset.adToggle, { method: 'PUT', body: JSON.stringify({ active: b.dataset.on !== '1' }) }); loadAds(); }
+      catch (e) { alert(e.message); }
+    };
+  });
+  document.querySelectorAll('[data-ad-edit]').forEach((b) => {
+    b.onclick = () => openAdModal(list.find((a) => String(a.id) === b.dataset.adEdit));
+  });
+  document.querySelectorAll('[data-ad-del]').forEach((b) => {
+    b.onclick = async () => {
+      if (!confirm('Delete ad #' + b.dataset.adDel + '?')) return;
+      try { await api('/api/admin/ads/' + b.dataset.adDel, { method: 'DELETE' }); loadAds(); }
+      catch (e) { alert(e.message); }
+    };
+  });
+}
+
+function openAdModal(a) {
+  const isNew = !a;
+  a = a || {};
+  $('modalRoot').innerHTML = `<div class="modal-bg" id="mbg"><div class="modal">
+    <h1 style="font-size:18px">${isNew ? 'New ad' : 'Edit ad #' + a.id}</h1>
+    ${field('Title (AR)', 'ad_tar', a.title_ar)}
+    ${field('Title (EN)', 'ad_ten', a.title_en)}
+    ${field('Body (AR)', 'ad_bar', a.body_ar)}
+    ${field('Body (EN)', 'ad_ben', a.body_en)}
+    ${field('Image URL', 'ad_img', a.image_url)}
+    ${field('Link URL (optional)', 'ad_link', a.link_url)}
+    ${field('Sort order', 'ad_sort', a.sort_order ?? 0, 'number')}
+    <label style="display:flex;gap:8px;align-items:center"><input id="ad_active" type="checkbox" class="chk" ${a.active === false ? '' : 'checked'}> Active</label>
+    <div class="err" id="mErr"></div>
+    <div style="display:flex;gap:10px;margin-top:16px">
+      <button class="btn" id="mSave" style="flex:2">Save</button>
+      <button class="btn-ghost" id="mClose" style="flex:1">Cancel</button>
+    </div>
+  </div></div>`;
+  $('mbg').onclick = (e) => { if (e.target.id === 'mbg') closeModal(); };
+  $('mClose').onclick = closeModal;
+  $('mSave').onclick = async () => {
+    $('mErr').textContent = '';
+    const body = {
+      titleAr: $('ad_tar').value, title: $('ad_ten').value,
+      bodyAr: $('ad_bar').value, body: $('ad_ben').value,
+      image: $('ad_img').value, link: $('ad_link').value,
+      sortOrder: Number($('ad_sort').value || 0), active: $('ad_active').checked,
+    };
+    try {
+      if (isNew) await api('/api/admin/ads', { method: 'POST', body: JSON.stringify(body) });
+      else await api('/api/admin/ads/' + a.id, { method: 'PUT', body: JSON.stringify(body) });
+      closeModal();
+      loadAds();
+    } catch (e) { $('mErr').textContent = e.message; }
+  };
+}
+
+// --- Payments queue ---
+async function loadPayments() {
+  const st = $('payFilter').value;
+  const list = await api('/api/admin/payments' + (st ? '?status=' + st : '')).catch((e) => {
+    $('payBody').innerHTML = `<tr><td>${esc(e.message)}</td></tr>`;
+    return null;
+  });
+  if (!list) return;
+  $('payBody').innerHTML = list.map((o) => `<tr>
+    <td data-l="ID">${o.id}</td>
+    <td data-l="User"><b>${esc(o.userName || '')}</b><br><span class="muted" dir="ltr">${esc(o.userEmail || '')}</span></td>
+    <td data-l="Order">${o.purpose === 'featured' ? 'Featured #' + o.propertyId : 'Plan: ' + esc(o.plan)}<br><span class="muted">${o.days} days</span></td>
+    <td data-l="Amount"><span dir="ltr">${Number(o.amount).toLocaleString()} ${esc(o.currency)}</span></td>
+    <td data-l="Method">${esc(o.method)}${o.reference ? `<br><span class="muted">ref ${esc(o.reference)}</span>` : ''}</td>
+    <td data-l="Proof">${o.proofUrl ? `<a href="${esc(o.proofUrl)}" target="_blank" rel="noreferrer">receipt</a>` : '<span class="muted">none</span>'}</td>
+    <td data-l="Status"><span class="pill">${esc(o.status)}</span></td>
+    <td data-l="">${o.status === 'submitted' || o.status === 'pending' ? `<button class="btn-ghost" data-pay-ok='${o.id}'>Confirm</button> <button class="btn-danger" data-pay-no='${o.id}'>Reject</button>` : ''}</td>
+  </tr>`).join('') || '<tr><td>No orders</td></tr>';
+  const decide = async (id, decision) => {
+    const note = prompt(decision === 'confirmed' ? 'Note (optional):' : 'Reason (shown nowhere, admin only):') || '';
+    try {
+      await api('/api/admin/payments/' + id + '/decide', { method: 'POST', body: JSON.stringify({ decision, note }) });
+      loadPayments();
+      loadStats();
+    } catch (e) { alert(e.message); }
+  };
+  document.querySelectorAll('[data-pay-ok]').forEach((b) => { b.onclick = () => decide(b.dataset.payOk, 'confirmed'); });
+  document.querySelectorAll('[data-pay-no]').forEach((b) => { b.onclick = () => decide(b.dataset.payNo, 'rejected'); });
+}
+
+// --- Reports ---
+async function loadReports() {
+  const list = await api('/api/admin/reports').catch((e) => {
+    $('repBody').innerHTML = `<tr><td>${esc(e.message)}</td></tr>`;
+    return null;
+  });
+  if (!list) return;
+  $('repBody').innerHTML = list.map((r) => `<tr>
+    <td data-l="When">${esc(String(r.created_at || '').slice(0, 16))}</td>
+    <td data-l="Listing"><b>${esc(r.property_title_ar || r.property_title)}</b> (#${r.property_id})</td>
+    <td data-l="Reporter">${esc(r.actor_name || '—')}</td>
+    <td data-l="Now">${esc(r.availability || '—')}</td>
+    <td data-l=""><button class="btn-ghost" data-rep-rent='${r.property_id}'>Mark rented</button>
+    <button class="btn-ghost" data-rep-sold='${r.property_id}'>Mark sold</button>
+    <button class="btn-danger" data-rep-dismiss='${r.id}'>Dismiss</button></td>
+  </tr>`).join('') || '<tr><td>No reports</td></tr>';
+  const mark = async (pid, availability) => {
+    try {
+      await api('/api/admin/properties/' + pid, { method: 'PUT', body: JSON.stringify({ availability }) });
+      loadReports();
+      loadProps();
+    } catch (e) { alert(e.message); }
+  };
+  document.querySelectorAll('[data-rep-rent]').forEach((b) => { b.onclick = () => mark(b.dataset.repRent, 'rented'); });
+  document.querySelectorAll('[data-rep-sold]').forEach((b) => { b.onclick = () => mark(b.dataset.repSold, 'sold'); });
+  document.querySelectorAll('[data-rep-dismiss]').forEach((b) => {
+    b.onclick = async () => {
+      try { await api('/api/admin/reports/' + b.dataset.repDismiss + '/dismiss', { method: 'POST', body: '{}' }); loadReports(); }
+      catch (e) { alert(e.message); }
+    };
+  });
+}
+
+// --- Broadcast + System ---
+async function sendBroadcast() {
+  $('bcResult').textContent = '';
+  try {
+    const r = await api('/api/admin/broadcast', {
+      method: 'POST',
+      body: JSON.stringify({ title: $('bcTitle').value, body: $('bcBody').value, audience: $('bcAudience').value }),
+    });
+    $('bcResult').textContent = `Sent: ${r.notified ?? 0} in-app notifications, push sent ${r.sent ?? 0} / failed ${r.failed ?? 0}.`;
+  } catch (e) { $('bcResult').textContent = e.message; }
+}
+
+async function loadSystem() {
+  try {
+    const s = await api('/api/admin/fcm-status');
+    $('sysInfo').innerHTML = `FCM configured: <b>${s.configured ? 'yes' : 'no (' + esc(s.reason || '') + ')'}</b> · SDK: ${s.sdk ? 'present' : 'missing'} · Node ${esc(s.node || '')} · Admin devices: <b>${s.adminDevices ?? '—'}</b>`;
+  } catch (e) { $('sysInfo').textContent = e.message; }
+}
+
 $('loginBtn').onclick = doLogin;
 $('logoutBtn').onclick = logout;
 $('uSearch').onclick = loadUsers;
 $('uq').onkeydown = (e) => { if (e.key === 'Enter') loadUsers(); };
 $('pSearch').onclick = loadProps;
 $('pq').onkeydown = (e) => { if (e.key === 'Enter') loadProps(); };
+$('adNew').onclick = () => openAdModal(null);
+$('payRefresh').onclick = loadPayments;
+$('payFilter').onchange = loadPayments;
+$('bcSend').onclick = sendBroadcast;
+$('pushTest').onclick = async () => {
+  $('sysResult').textContent = '';
+  try {
+    const r = await api('/api/admin/push-test', { method: 'POST', body: '{}' });
+    $('sysResult').textContent = 'Test push sent: ' + (r.sent ?? 0) + ' ok, ' + (r.failed ?? 0) + ' failed.';
+  } catch (e) { $('sysResult').textContent = e.message; }
+};
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 </script>
 </body>

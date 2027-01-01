@@ -68,6 +68,8 @@ function adminUser(row) {
     office_name: row.office_name || '',
     license_image: row.license_image || '',
     verified: Number(row.verified) === 1,
+    subscription_plan: ['free', 'pro', 'office'].includes(row.subscription_plan) ? row.subscription_plan : 'free',
+    subscription_until: row.subscription_until || null,
   };
 }
 
@@ -371,6 +373,9 @@ router.get('/properties', async (req, res) => {
         type: r.type || '',
         beds: Number(r.beds) || 0,
         status: r.status || 'approved',
+        availability: ['available', 'rented', 'sold'].includes(r.availability) ? r.availability : 'available',
+        featured: !!(r.featured_until && new Date(r.featured_until) > new Date()),
+        views: Number(r.views_count) || 0,
         owner_email: r.owner_email || '',
         created_at: r.created_at,
       }))
