@@ -505,4 +505,206 @@ router.delete('/properties/:id', async (req, res) => {
   }
 });
 
+// GET /api/admin/analytics -> full report aggregates for the web dashboard.
+router.get('/analytics', async (req, res) => {
+  try {
+    const q = async (sql, vals) => (await pool.query(sql, vals)).rows;
+    const [
+      byStatus, byAvailability, byType, byListingType, plans,
+      totals, trendListings, trendUsers, topViewed, notifByType, adsStats,
+    ] = await Promise.all([
+      q(`SELECT COALESCE(status, 'approved') AS k, COUNT(*)::int AS n FROM properties GROUP BY 1`),
+      q(`SELECT COALESCE(availability, 'available') AS k, COUNT(*)::int AS n FROM properties GROUP BY 1`),
+      q(`SELECT COALESCE(type, 'Other') AS k, COUNT(*)::int AS n FROM properties GROUP BY 1 ORDER BY n DESC LIMIT 14`),
+      q(`SELECT COALESCE(listing_type, 'Rent') AS k, COUNT(*)::int AS n FROM properties GROUP BY 1`),
+      q(`SELECT COALESCE(subscription_plan, 'free') AS k, COUNT(*)::int AS n FROM users GROUP BY 1`).catch(() => []),
+      q(`SELECT
+           (SELECT COUNT(*)::int FROM users) AS users,
+           (SELECT COUNT(*)::int FROM properties) AS properties,
+           (SELECT COUNT(*)::int FROM favorites) AS favorites,
+           (SELECT COALESCE(SUM(views_count), 0)::int FROM properties) AS views,
+           (SELECT COUNT(*)::int FROM properties WHERE featured_until > now()) AS featured,
+           (SELECT COUNT(*)::int FROM users WHERE verified = 1) AS verified_offices`),
+      q(`SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS d, COUNT(*)::int AS n
+           FROM properties WHERE created_at > now() - interval '14 days' GROUP BY 1 ORDER BY 1`),
+      q(`SELECT to_char(date_trunc('day', created_at), 'YYYY-MM-DD') AS d, COUNT(*)::int AS n
+           FROM users WHERE created_at > now() - interval '14 days' GROUP BY 1 ORDER BY 1`),
+      q(`SELECT id, title, title_ar, type, views_count FROM properties ORDER BY views_count DESC NULLS LAST LIMIT 10`),
+      q(`SELECT type AS k, COUNT(*)::int AS n FROM notifications GROUP BY 1 ORDER BY n DESC LIMIT 10`).catch(() => []),
+      q(`SELECT (COUNT(*))::int AS total, (COUNT(*) FILTER (WHERE active))::int AS active FROM ads`).catch(() => [{ total: 0, active: 0 }]),
+    ]);
+    const pack = (rows) => Object.fromEntries(rows.map((r) => [r.k, r.n]));
+    return res.json({
+      totals: totals[0],
+      byStatus: pack(byStatus),
+      byAvailability: pack(byAvailability),
+      byType,
+      byListingType: pack(byListingType),
+      plans: pack(plans),
+      trendListings: trendListings,
+      trendUsers: trendUsers,
+      topViewed,
+      notifByType: pack(notifByType),
+      ads: adsStats[0] || { total: 0, active: 0 },
+    });
+  } catch (err) {
+    console.error('admin analytics:', err.message);
+    return res.status(500).json({ message: 'Could not load analytics' });
+  }
+});
+
+// --- Ads management (monetization rail; activation is manual) ---
+router.get('/ads', async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT * FROM ads ORDER BY sort_order ASC, id ASC');
+    return res.json(rows);
+  } catch (err) {
+    console.error('admin ads list:', err.message);
+    return res.status(500).json({ message: 'Could not load ads' });
+  }
+});
+
+router.post('/ads', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const { rows } = await pool.query(
+      `INSERT INTO ads (title_ar, title_en, body_ar, body_en, image_url, link_url, active, sort_order, starts_at, ends_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+      [
+        String(b.titleAr || ''), String(b.title || ''), String(b.bodyAr || ''), String(b.body || ''),
+        String(b.image || ''), String(b.link || ''), b.active !== false,
+        Number(b.sortOrder) || 0, b.startsAt || null, b.endsAt || null,
+      ]
+    );
+    return res.json(rows[0]);
+  } catch (err) {
+    console.error('admin ads create:', err.message);
+    return res.status(500).json({ message: 'Could not create ad' });
+  }
+});
+
+router.put('/ads/:id', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const fields = [];
+    const vals = [];
+    const set = (col, v) => { vals.push(v); fields.push(`${col} = $${vals.length}`); };
+    if (b.titleAr !== undefined) set('title_ar', String(b.titleAr));
+    if (b.title !== undefined) set('title_en', String(b.title));
+    if (b.bodyAr !== undefined) set('body_ar', String(b.bodyAr));
+    if (b.body !== undefined) set('body_en', String(b.body));
+    if (b.image !== undefined) set('image_url', String(b.image));
+    if (b.link !== undefined) set('link_url', String(b.link));
+    if (b.active !== undefined) set('active', !!b.active);
+    if (b.sortOrder !== undefined) set('sort_order', Number(b.sortOrder) || 0);
+    if (b.startsAt !== undefined) set('starts_at', b.startsAt || null);
+    if (b.endsAt !== undefined) set('ends_at', b.endsAt || null);
+    if (!fields.length) return res.status(400).json({ message: 'Nothing to update' });
+    vals.push(req.params.id);
+    const { rows } = await pool.query(`UPDATE ads SET ${fields.join(', ')} WHERE id = $${vals.length} RETURNING *`, vals);
+    if (!rows[0]) return res.status(404).json({ message: 'Ad not found' });
+    return res.json(rows[0]);
+  } catch (err) {
+    console.error('admin ads update:', err.message);
+    return res.status(500).json({ message: 'Could not update ad' });
+  }
+});
+
+router.delete('/ads/:id', async (req, res) => {
+  try {
+    await pool.query('DELETE FROM ads WHERE id = $1', [req.params.id]);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('admin ads delete:', err.message);
+    return res.status(500).json({ message: 'Could not delete ad' });
+  }
+});
+
+// GET /api/admin/reports -> viewer "no longer available" reports (newest).
+router.get('/reports', async (req, res) => {
+  try {
+    const { rows } = await pool.query(
+      `SELECT n.id, n.created_at, n.property_id, n.property_title, n.property_title_ar, n.actor_name,
+              p.availability, p.status
+         FROM notifications n LEFT JOIN properties p ON p.id = n.property_id
+        WHERE n.type = 'status_report'
+        ORDER BY n.created_at DESC LIMIT 100`
+    );
+    return res.json(rows);
+  } catch (err) {
+    console.error('admin reports:', err.message);
+    return res.status(500).json({ message: 'Could not load reports' });
+  }
+});
+
+// POST /api/admin/reports/:id/dismiss -> drop a handled report.
+router.post('/reports/:id/dismiss', async (req, res) => {
+  try {
+    await pool.query("DELETE FROM notifications WHERE id = $1 AND type = 'status_report'", [req.params.id]);
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('admin reports dismiss:', err.message);
+    return res.status(500).json({ message: 'Could not dismiss report' });
+  }
+});
+
+// --- Payment orders queue (manual transfer -> confirm -> auto-activate) ---
+const { shape: shapePaymentOrder } = require('./payments');
+
+router.get('/payments', async (req, res) => {
+  try {
+    const status = ['pending', 'submitted', 'confirmed', 'rejected'].includes(req.query.status) ? req.query.status : null;
+    const { rows } = await pool.query(
+      `SELECT po.*, u.name AS user_name, u.email AS user_email
+         FROM payment_orders po JOIN users u ON u.id = po.user_id
+        ${status ? 'WHERE po.status = $1' : ''}
+        ORDER BY po.created_at DESC LIMIT 100`,
+      status ? [status] : []
+    );
+    return res.json(rows.map((r) => ({ ...shapePaymentOrder(r), userName: r.user_name || '', userEmail: r.user_email || '' })));
+  } catch (err) {
+    console.error('admin payments list:', err.message);
+    return res.status(500).json({ message: 'Could not load payments' });
+  }
+});
+
+router.post('/payments/:id/decide', async (req, res) => {
+  try {
+    const decision = (req.body || {}).decision === 'confirmed' ? 'confirmed' : (req.body || {}).decision === 'rejected' ? 'rejected' : null;
+    if (!decision) return res.status(400).json({ message: 'decision must be confirmed or rejected' });
+    const { rows } = await pool.query('SELECT * FROM payment_orders WHERE id = $1', [req.params.id]);
+    const order = rows[0];
+    if (!order) return res.status(404).json({ message: 'Order not found' });
+    if (order.status === 'confirmed' || order.status === 'rejected') {
+      return res.status(409).json({ message: 'Order already decided' });
+    }
+    if (decision === 'confirmed') {
+      if (order.purpose_type === 'subscription' && ['pro', 'office'].includes(order.plan)) {
+        const base = order.plan === 'office' ? 'office' : 'pro';
+        await pool.query(
+          `UPDATE users SET subscription_plan = $1,
+             subscription_until = GREATEST(COALESCE(subscription_until, now()), now()) + ($2 || ' days')::interval
+            WHERE id = $3`,
+          [base, String(order.days || 30), order.user_id]
+        );
+      }
+      if (order.purpose_type === 'featured' && order.property_id) {
+        await pool.query(
+          `UPDATE properties SET featured_until = GREATEST(COALESCE(featured_until, now()), now()) + ($1 || ' days')::interval
+            WHERE id = $2`,
+          [String(order.days || 30), order.property_id]
+        );
+      }
+    }
+    const { rows: upd } = await pool.query(
+      `UPDATE payment_orders SET status = $1, admin_note = $2, decided_at = now() WHERE id = $3 RETURNING *`,
+      [decision, String((req.body || {}).note || '').slice(0, 300), req.params.id]
+    );
+    return res.json(shapePaymentOrder(upd[0]));
+  } catch (err) {
+    console.error('admin payments decide:', err.message);
+    return res.status(500).json({ message: 'Could not decide payment' });
+  }
+});
+
 module.exports = router;

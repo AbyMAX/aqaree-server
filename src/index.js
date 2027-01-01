@@ -38,6 +38,7 @@ app.use('/api/admin', require('./routes/admin'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/ai', require('./routes/ai'));
 app.use('/api/ads', require('./routes/ads'));
+app.use('/api/payments', require('./routes/payments'));
 app.use('/api', require('./routes/content'));
 
 // Admin control panel (single page; the API enforces admin rights).
@@ -214,6 +215,25 @@ if (process.env.DATABASE_URL) {
       await pool.query('ALTER TABLE properties ADD COLUMN IF NOT EXISTS featured_until TIMESTAMPTZ');
       await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_plan TEXT NOT NULL DEFAULT 'free'");
       await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_until TIMESTAMPTZ');
+      // Payment orders (manual transfer -> receipt proof -> admin confirms).
+      await pool.query(`CREATE TABLE IF NOT EXISTS payment_orders (
+        id          SERIAL PRIMARY KEY,
+        user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        purpose_type TEXT NOT NULL DEFAULT 'subscription',
+        plan        TEXT NOT NULL DEFAULT '',
+        property_id INTEGER REFERENCES properties(id) ON DELETE CASCADE,
+        days        INTEGER NOT NULL DEFAULT 30,
+        amount      NUMERIC NOT NULL DEFAULT 0,
+        currency    TEXT NOT NULL DEFAULT 'SDG',
+        method      TEXT NOT NULL DEFAULT '',
+        reference   TEXT NOT NULL DEFAULT '',
+        proof_url   TEXT NOT NULL DEFAULT '',
+        status      TEXT NOT NULL DEFAULT 'pending',
+        admin_note  TEXT NOT NULL DEFAULT '',
+        created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        decided_at  TIMESTAMPTZ
+      )`);
+      await pool.query('CREATE INDEX IF NOT EXISTS idx_payment_orders_user ON payment_orders (user_id, created_at DESC)');
       await pool.query(`CREATE TABLE IF NOT EXISTS ads (
         id         SERIAL PRIMARY KEY,
         title_ar   TEXT NOT NULL DEFAULT '',
