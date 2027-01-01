@@ -460,6 +460,7 @@ router.put('/properties/:id', async (req, res) => {
       ['beds', b.beds], ['baths', b.baths],
       ['images', JSON.stringify(Array.isArray(bodyImages) ? bodyImages : [])],
       ...(b.status ? [['status', b.status]] : []),
+      ...(b.availability ? [['availability', b.availability], ['last_confirmed_at', new Date().toISOString()]] : []),
       ...((req.body || {}).featured_days !== undefined
         ? [['featured_until', Number(req.body.featured_days) > 0 ? new Date(Date.now() + Number(req.body.featured_days) * 864e5).toISOString() : null]]
         : []),
